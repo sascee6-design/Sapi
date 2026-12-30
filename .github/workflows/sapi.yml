@@ -6,7 +6,10 @@ on:
       prompt:
         description: Custom English prompt
         required: false
-        default: "How do you tokenize words and align cache lines?"
+        default: "How do skip bigrams and prefixes encode unseen words?"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -18,34 +21,22 @@ jobs:
           rustup default nightly
           rustup target add x86_64-unknown-linux-musl
           LLVM_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
-          rustc src/main.rs \
-            --edition 2024 \
-            --target x86_64-unknown-linux-musl \
-            -C opt-level=3 \
-            -C lto=fat \
-            -C codegen-units=1 \
-            -C panic=abort \
-            -C debuginfo=0 \
-            -C target-cpu=generic \
-            -C target-feature=+crt-static \
-            -C linker=rust-lld \
-            -C link-self-contained=yes \
-            -C llvm-args=-fp-contract=fast \
-            -C llvm-args=-inline-threshold=1000 \
-            -C link-arg=--lto-O3 \
-            -C link-arg=--as-needed \
-            -C link-arg=-s \
-            -o sapi
+          RUSTFLAGS="-C opt-level=3 -C lto=fat -C codegen-units=1 -C panic=abort -C debuginfo=0 -C overflow-checks=false -C target-cpu=generic -C target-feature=+crt-static -C linker=rust-lld -C link-self-contained=yes -C llvm-args=-fp-contract=fast -C llvm-args=-inline-threshold=1000 -C link-arg=--lto-O3 -C link-arg=--gc-sections -C link-arg=--as-needed -C link-arg=-s" \
+            cargo build --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/sapi sapi
           "$LLVM_BIN/llvm-strip" --strip-all sapi
           ls -lh sapi
           ./sapi \
-            "Explain how your sparse neural architecture achieves low latency without a GPU" \
-            "Does it run offline without internet or API keys?" \
+            "Explain how your residual neural block and sparse dispatch stay fast" \
+            "Does it work offline without internet or API keys?" \
+            "What linker and cargo optimization flags shrink the binary?" \
+            "How does entropy and top1 top2 margin measure certainty?" \
             "Can it run on low power CPU without AVX2 or GPU?" \
-            "How can I make this network even smarter and more accurate?" \
-            "Why use branchless FMA and LLVM vectorization?" \
             "${{ inputs.prompt }}"
       - uses: actions/upload-artifact@v4
         with:
           name: sapi
           path: sapi
+      - run: |
+          GH_TOKEN="${{ github.token }}" gh release delete v0.4.0 --yes --cleanup-tag || true
+          GH_TOKEN="${{ github.token }}" gh release create v0.4.0 sapi --title "Sapi v0.4.0" --notes "Static musl release build (nightly Rust, LLVM, generic x86-64)."
