@@ -1,61 +1,54 @@
 use std::time::Instant;
 
-const DIM: usize = 256;
-const HID: usize = 64;
-const OUT: usize = 12;
+const DIM: usize = 512;
+const HID: usize = 96;
+const OUT: usize = 20;
+const MAX_NZ: usize = 64;
 
 const REPLIES: [&str; OUT] = [
-    "Hello. Sapi v2 is online and ready for your English prompt.",
-    "I am Sapi v2, a dense zero-dependency neural network written in pure Rust.",
-    "I run a flat 256-64-12 encoder with FNV-1a bigram features, 8-way FMA dot products, softmax, and AdamW.",
-    "Zero external crates, zero heap allocations in the hot path, compiled with LLVM for generic x86-64.",
-    "Forward inference executes in a few microseconds using L1-resident contiguous f32 buffers.",
-    "Rust gives deterministic memory layout, zero GC pauses, and direct LLVM auto-vectorization.",
-    "Backpropagation updates every weight directly using cross-entropy loss, label smoothing, and cosine LR.",
-    "Use cargo or rustc -O with -C target-cpu=generic and rust-lld for a static musl binary.",
-    "Benchmarks show sub-millisecond evaluation and low cross-entropy loss after training.",
-    "I can classify intent, respond in English, and score confidence for any custom CLI prompt.",
-    "Pass any English sentence as arguments to this binary to evaluate it instantly.",
-    "Goodbye. Shutting down cleanly.",
+    "Hello. Sapi v3 is online and ready for your English prompt.",
+    "I am Sapi v3, a pure-Rust zero-dependency neural encoder-classifier.",
+    "Architecture: 512-96-20 aligned flat network with sparse active-feature dispatch, FMA dot8, softmax, and AdamW.",
+    "Zero external crates, zero runtime heap allocations, pure std and LLVM codegen for generic x86-64.",
+    "Sparse feature indexing skips zero buckets, cutting forward latency to a few microseconds.",
+    "Rust gives flat contiguous layout, zero GC pauses, predictable latency, and native LLVM vectorization.",
+    "Training runs backpropagation with cross-entropy loss, label smoothing, weight decay, AdamW, and cosine LR.",
+    "Build with nightly rustc, x86_64-unknown-linux-musl, rust-lld, -C target-cpu=generic, and llvm-strip.",
+    "Metrics report training time, final loss, top-1/top-2 confidence, and per-query microsecond latency.",
+    "I classify English intent across 20 domains, score certainty, and answer any unseen phrasing.",
+    "Pass any English sentence as CLI arguments or via the workflow prompt input to evaluate it.",
+    "Goodbye. All buffers are clean and idle.",
+    "Memory layout is #[repr(C, align(64))] with L1-friendly contiguous f32 arrays and zero pointer chasing.",
+    "Feature encoding combines FNV-1a unigrams, word bigrams, 3/4-char prefixes, and 3-char suffixes.",
+    "SIMD efficiency comes from branchless mul_add accumulation, 8-way unrolling, and power-of-two masking.",
+    "Generalization improves via L2 input normalization, multi-granular hashing, and label smoothing.",
+    "To make me smarter, add more intent classes, richer phrase variants, or a second residual layer.",
+    "No GPU is required; the stripped static musl binary runs smoothly on low-power generic x86-64 CPUs.",
+    "GitHub Actions builds, strips with llvm-strip, runs built-in prompt tests, and uploads the binary.",
+    "I do not store external weights or API keys; training executes deterministically from scratch in milliseconds.",
 ];
 
-const SAMPLES: [(&str, usize); 36] = [
-    ("hello", 0),
-    ("hi there", 0),
-    ("hey sapi", 0),
-    ("who are you", 1),
-    ("what is your name", 1),
-    ("introduce yourself", 1),
-    ("how do you work", 2),
-    ("describe your architecture", 2),
-    ("what neural network are you", 2),
-    ("what dependencies do you use", 3),
-    ("are you pure rust", 3),
-    ("any external crates", 3),
-    ("how fast are you", 4),
-    ("what is your speed", 4),
-    ("inference latency", 4),
-    ("why rust", 5),
-    ("benefits of rust", 5),
-    ("why not python", 5),
-    ("how do you train", 6),
-    ("what optimizer do you use", 6),
-    ("explain backpropagation", 6),
-    ("how to build you", 7),
-    ("compile command", 7),
-    ("musl static binary", 7),
-    ("show benchmark", 8),
-    ("what is the loss", 8),
-    ("evaluate performance", 8),
-    ("what can you do", 9),
-    ("help me", 9),
-    ("list your capabilities", 9),
-    ("how to test a prompt", 10),
-    ("custom input", 10),
-    ("run evaluation", 10),
-    ("bye", 11),
-    ("goodbye", 11),
-    ("see you later", 11),
+const SAMPLES: [(&str, usize); 80] = [
+    ("hello", 0), ("hi there", 0), ("hey sapi", 0), ("good morning", 0),
+    ("who are you", 1), ("what is your name", 1), ("introduce yourself", 1), ("tell me about yourself", 1),
+    ("how do you work", 2), ("describe your architecture", 2), ("what neural network are you", 2), ("explain your model layers", 2),
+    ("what dependencies do you use", 3), ("are you pure rust", 3), ("any external crates", 3), ("zero dependency code", 3),
+    ("how fast are you", 4), ("what is your speed", 4), ("inference latency", 4), ("why is forward pass fast", 4),
+    ("why rust", 5), ("benefits of rust", 5), ("why not python", 5), ("advantages over gc languages", 5),
+    ("how do you train", 6), ("what optimizer do you use", 6), ("explain backpropagation", 6), ("adamw and cosine lr", 6),
+    ("how to build you", 7), ("compile command", 7), ("musl static binary", 7), ("rustc flags to build", 7),
+    ("show benchmark", 8), ("what is the loss", 8), ("evaluate performance", 8), ("report metrics and accuracy", 8),
+    ("what can you do", 9), ("help me", 9), ("list your capabilities", 9), ("what tasks do you handle", 9),
+    ("how to test a prompt", 10), ("custom input", 10), ("run evaluation", 10), ("how do i pass cli args", 10),
+    ("bye", 11), ("goodbye", 11), ("see you later", 11), ("exit now", 11),
+    ("how is memory aligned", 12), ("cache line layout", 12), ("repr c align 64", 12), ("contiguous flat buffers", 12),
+    ("how do you tokenize text", 13), ("feature hashing method", 13), ("fnv bigrams and suffixes", 13), ("how words are encoded", 13),
+    ("how is simd optimized", 14), ("dot8 fma unrolling", 14), ("branchless mul add", 14), ("llvm vectorization tricks", 14),
+    ("how do you handle unseen words", 15), ("how do you generalize", 15), ("prevent overfitting", 15), ("why label smoothing", 15),
+    ("how to make you smarter", 16), ("improve intelligence", 16), ("upgrade the model", 16), ("add more accuracy", 16),
+    ("do you need a gpu", 17), ("run on cpu only", 17), ("low power hardware support", 17), ("works without avx2", 17),
+    ("how does github actions work", 18), ("ci workflow pipeline", 18), ("automated build and test", 18), ("artifact upload in ci", 18),
+    ("do you need api keys", 19), ("offline deterministic training", 19), ("local without internet", 19), ("no pretrained weights file", 19),
 ];
 
 #[repr(C, align(64))]
@@ -77,6 +70,8 @@ struct Net {
     mb2: [f32; OUT],
     vb2: [f32; OUT],
     x: [f32; DIM],
+    nz: [u16; MAX_NZ],
+    nz_len: usize,
     h: [f32; HID],
     dh: [f32; HID],
     p: [f32; OUT],
@@ -113,6 +108,70 @@ fn fnv(bytes: &[u8]) -> u32 {
 }
 
 #[inline(always)]
+fn push_feat(x: &mut [f32; DIM], nz: &mut [u16; MAX_NZ], nz_len: &mut usize, idx: usize, val: f32) {
+    if x[idx] == 0.0 && *nz_len < MAX_NZ {
+        nz[*nz_len] = idx as u16;
+        *nz_len += 1;
+    }
+    x[idx] += val;
+}
+
+#[inline(always)]
+fn encode(text: &str, x: &mut [f32; DIM], nz: &mut [u16; MAX_NZ]) -> usize {
+    let mut nz_len = 0usize;
+    let b = text.as_bytes();
+    let mut prev = 0u32;
+    let mut has_prev = false;
+    let mut pos = 0usize;
+    while pos < b.len() {
+        while pos < b.len() && !b[pos].is_ascii_alphanumeric() {
+            pos += 1;
+        }
+        let start = pos;
+        while pos < b.len() && b[pos].is_ascii_alphanumeric() {
+            pos += 1;
+        }
+        if start < pos {
+            let tok = &b[start..pos];
+            let h = fnv(tok);
+            push_feat(x, nz, &mut nz_len, (h as usize) & (DIM - 1), 1.0);
+            if tok.len() >= 3 {
+                let p3 = fnv(&tok[..3]).wrapping_mul(0x9e37_79b1);
+                push_feat(x, nz, &mut nz_len, (p3 as usize) & (DIM - 1), 0.55);
+                let s3 = fnv(&tok[tok.len() - 3..]).wrapping_mul(0x85eb_ca6b);
+                push_feat(x, nz, &mut nz_len, (s3 as usize) & (DIM - 1), 0.5);
+            }
+            if tok.len() >= 4 {
+                let p4 = fnv(&tok[..4]).wrapping_mul(0xc2b2_ae35);
+                push_feat(x, nz, &mut nz_len, (p4 as usize) & (DIM - 1), 0.65);
+            }
+            if has_prev {
+                let bg = prev.wrapping_mul(31).wrapping_add(h);
+                push_feat(x, nz, &mut nz_len, (bg as usize) & (DIM - 1), 1.25);
+            }
+            prev = h;
+            has_prev = true;
+        }
+    }
+    let mut norm = 0.0f32;
+    let mut i = 0usize;
+    while i < nz_len {
+        let v = x[nz[i] as usize];
+        norm = v.mul_add(v, norm);
+        i += 1;
+    }
+    if norm > 0.0 {
+        let inv = 1.0 / norm.sqrt();
+        i = 0;
+        while i < nz_len {
+            x[nz[i] as usize] *= inv;
+            i += 1;
+        }
+    }
+    nz_len
+}
+
+#[inline(always)]
 fn dot8(a: &[f32], b: &[f32]) -> f32 {
     let n = a.len();
     let mut s0 = 0.0f32;
@@ -143,52 +202,6 @@ fn dot8(a: &[f32], b: &[f32]) -> f32 {
     s
 }
 
-#[inline(always)]
-fn encode(text: &str, out: &mut [f32; DIM]) {
-    let mut i = 0usize;
-    while i < DIM {
-        out[i] = 0.0;
-        i += 1;
-    }
-    let b = text.as_bytes();
-    let mut prev = 0u32;
-    let mut has_prev = false;
-    let mut pos = 0usize;
-    while pos < b.len() {
-        while pos < b.len() && !b[pos].is_ascii_alphanumeric() {
-            pos += 1;
-        }
-        let start = pos;
-        while pos < b.len() && b[pos].is_ascii_alphanumeric() {
-            pos += 1;
-        }
-        if start < pos {
-            let tok = &b[start..pos];
-            let h = fnv(tok);
-            out[(h as usize) & (DIM - 1)] += 1.0;
-            if tok.len() >= 3 {
-                let p = fnv(&tok[..3]).wrapping_mul(0x9e37_79b1);
-                out[(p as usize) & (DIM - 1)] += 0.5;
-            }
-            if has_prev {
-                let bg = prev.wrapping_mul(31).wrapping_add(h);
-                out[(bg as usize) & (DIM - 1)] += 1.25;
-            }
-            prev = h;
-            has_prev = true;
-        }
-    }
-    let norm = dot8(out, out);
-    if norm > 0.0 {
-        let inv = 1.0 / norm.sqrt();
-        let mut k = 0usize;
-        while k < DIM {
-            out[k] *= inv;
-            k += 1;
-        }
-    }
-}
-
 impl Net {
     fn new(seed: u64) -> Box<Self> {
         let mut net = Box::new(Self {
@@ -209,6 +222,8 @@ impl Net {
             mb2: [0.0; OUT],
             vb2: [0.0; OUT],
             x: [0.0; DIM],
+            nz: [0; MAX_NZ],
+            nz_len: 0,
             h: [0.0; HID],
             dh: [0.0; HID],
             p: [0.0; OUT],
@@ -231,15 +246,34 @@ impl Net {
     }
 
     #[inline(always)]
-    fn forward(&mut self, text: &str) -> (usize, f32) {
-        encode(text, &mut self.x);
+    fn clear_x(&mut self) {
+        let mut i = 0usize;
+        while i < self.nz_len {
+            self.x[self.nz[i] as usize] = 0.0;
+            i += 1;
+        }
+        self.nz_len = 0;
+    }
+
+    #[inline(always)]
+    fn forward(&mut self, text: &str) -> (usize, f32, usize, f32) {
+        self.clear_x();
+        self.nz_len = encode(text, &mut self.x, &mut self.nz);
+
         let mut j = 0usize;
         while j < HID {
             let off = j * DIM;
-            let z = self.b1[j] + dot8(&self.w1[off..off + DIM], &self.x);
+            let mut z = self.b1[j];
+            let mut i = 0usize;
+            while i < self.nz_len {
+                let idx = self.nz[i] as usize;
+                z = self.w1[off + idx].mul_add(self.x[idx], z);
+                i += 1;
+            }
             self.h[j] = fast_tanh(z);
             j += 1;
         }
+
         let mut max_z = f32::NEG_INFINITY;
         let mut k = 0usize;
         while k < OUT {
@@ -249,6 +283,7 @@ impl Net {
             max_z = max_z.max(z);
             k += 1;
         }
+
         let mut sum = 0.0f32;
         k = 0;
         while k < OUT {
@@ -257,26 +292,34 @@ impl Net {
             sum += e;
             k += 1;
         }
+
         let inv = 1.0 / sum;
-        let mut best_i = 0usize;
-        let mut best_p = 0.0f32;
+        let mut b1_i = 0usize;
+        let mut b1_p = -1.0f32;
+        let mut b2_i = 0usize;
+        let mut b2_p = -1.0f32;
         k = 0;
         while k < OUT {
             let v = self.p[k] * inv;
             self.p[k] = v;
-            if v > best_p {
-                best_p = v;
-                best_i = k;
+            if v > b1_p {
+                b2_p = b1_p;
+                b2_i = b1_i;
+                b1_p = v;
+                b1_i = k;
+            } else if v > b2_p {
+                b2_p = v;
+                b2_i = k;
             }
             k += 1;
         }
-        (best_i, best_p)
+        (b1_i, b1_p, b2_i, b2_p)
     }
 
     #[inline(always)]
     fn backward(&mut self, text: &str, label: usize) -> f32 {
         self.forward(text);
-        let smooth = 0.05f32;
+        let smooth = 0.04f32;
         let off_t = smooth / OUT as f32;
         let on_t = (1.0 - smooth) + off_t;
         let loss = -self.p[label].max(1e-7).ln();
@@ -307,8 +350,9 @@ impl Net {
             self.gb1[j] += d;
             let row = j * DIM;
             i = 0;
-            while i < DIM {
-                self.g1[row + i] = d.mul_add(self.x[i], self.g1[row + i]);
+            while i < self.nz_len {
+                let idx = self.nz[i] as usize;
+                self.g1[row + idx] = d.mul_add(self.x[idx], self.g1[row + idx]);
                 i += 1;
             }
             j += 1;
@@ -345,9 +389,9 @@ impl Net {
 
 fn main() {
     let mut net = Net::new(0x9E37_79B9_7F4A_7C15);
-    let epochs = 120usize;
+    let epochs = 100usize;
     let inv_n = 1.0 / SAMPLES.len() as f32;
-    let lr_max = 0.04f32;
+    let lr_max = 0.045f32;
     let lr_min = 0.002f32;
 
     let t0 = Instant::now();
@@ -365,47 +409,37 @@ fn main() {
         }
         net.adamw(lr, inv_n);
         last_loss = loss * inv_n;
-        if e % 30 == 0 || e + 1 == epochs {
+        if e % 25 == 0 || e + 1 == epochs {
             println!("epoch={e} loss={last_loss:.6}");
         }
         e += 1;
     }
     let train_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
-    let custom = std::env::args().skip(1).collect::<Vec<String>>().join(" ");
-    let eval_prompt = if custom.is_empty() {
-        "Explain what neural network architecture you use and how fast you run"
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let prompts: Vec<&str> = if args.is_empty() {
+        vec!["Explain how your sparse neural architecture achieves low latency without a GPU"]
     } else {
-        custom.as_str()
+        args.iter().map(|s| s.as_str()).collect()
     };
 
-    let t1 = Instant::now();
-    let mut acc = 0usize;
-    let mut it = 0usize;
-    while it < 1000 {
-        let (idx, _) = net.forward(eval_prompt);
-        acc += idx;
-        it += 1;
-    }
-    let latency_us = t1.elapsed().as_secs_f64() * 1000.0;
-    let (cls, conf) = net.forward(eval_prompt);
-    std::hint::black_box(acc);
-
-    println!("train_ms={train_ms:.2} final_loss={last_loss:.6} latency_us={latency_us:.2}");
-    println!("prompt=\"{eval_prompt}\"");
-    println!("class={cls} conf={:.2}%", conf * 100.0);
-    println!("reply=\"{}\"", REPLIES[cls]);
-
-    let probes = [
-        "hello sapi",
-        "are there any external crates in rust",
-        "what optimizer trains your weights",
-        "see you later",
-    ];
+    println!("train_ms={train_ms:.2} final_loss={last_loss:.6}");
     let mut q = 0usize;
-    while q < probes.len() {
-        let (idx, c) = net.forward(probes[q]);
-        println!("probe=\"{}\" class={idx} conf={:.1}% reply=\"{}\"", probes[q], c * 100.0, REPLIES[idx]);
+    while q < prompts.len() {
+        let pr = prompts[q];
+        let t1 = Instant::now();
+        let mut acc = 0usize;
+        let mut it = 0usize;
+        while it < 2000 {
+            let (idx, _, _, _) = net.forward(pr);
+            acc += idx;
+            it += 1;
+        }
+        let latency_us = t1.elapsed().as_secs_f64() * 500.0;
+        let (c1, p1, c2, p2) = net.forward(pr);
+        std::hint::black_box(acc);
+        println!("prompt=\"{pr}\" latency_us={latency_us:.2} active_feats={} top1=({c1}, {:.2}%) top2=({c2}, {:.2}%)", net.nz_len, p1 * 100.0, p2 * 100.0);
+        println!("reply=\"{}\"", REPLIES[c1]);
         q += 1;
     }
 }
