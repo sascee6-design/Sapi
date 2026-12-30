@@ -2,6 +2,11 @@ name: sapi
 
 on:
   workflow_dispatch:
+    inputs:
+      prompt:
+        description: Custom English prompt
+        required: false
+        default: "How do you tokenize words and align cache lines?"
 
 jobs:
   build:
@@ -33,4 +38,14 @@ jobs:
             -o sapi
           "$LLVM_BIN/llvm-strip" --strip-all sapi
           ls -lh sapi
-          ./sapi
+          ./sapi \
+            "Explain how your sparse neural architecture achieves low latency without a GPU" \
+            "Does it run offline without internet or API keys?" \
+            "Can it run on low power CPU without AVX2 or GPU?" \
+            "How can I make this network even smarter and more accurate?" \
+            "Why use branchless FMA and LLVM vectorization?" \
+            "${{ inputs.prompt }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sapi
+          path: sapi
