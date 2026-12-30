@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - run: |
           rustup toolchain install nightly --profile minimal --component llvm-tools
           rustup default nightly
@@ -34,7 +37,3 @@ jobs:
           "$LLVM_BIN/llvm-strip" --strip-all sapi
           ls -lh sapi
           ./sapi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sapi
-          path: sapi
