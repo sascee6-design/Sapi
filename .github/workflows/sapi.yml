@@ -7,10 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - run: git clone --depth 1 "${{ github.server_url }}/${{ github.repository }}" .
       - run: |
           rustup toolchain install nightly --profile minimal --component llvm-tools
           rustup default nightly
